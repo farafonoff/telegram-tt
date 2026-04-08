@@ -1,0 +1,68 @@
+# Sketch: Telegram Web A (nginx) + Cloudflare Tunnel (Zero Trust connector).
+#
+# Prerequisites (Cloudflare Zero Trust dashboard)
+# -----------------------------------------------
+# 1. Zero Trust → Networks → Tunnels → Create a tunnel.
+# 2. Choose "Docker" and copy the tunnel token (or create a token with Tunnel:Edit).
+# 3. On the tunnel → Public Hostname (or Private Network, then use hostname):
+#    - Subdomain: e.g. tt
+#    - Domain: your zone on Cloudflare
+#    - Service type: HTTP
+#    - URL: http://web:80          ← Docker DNS name of the app service below
+# 4. (Optional) Zero Trust → Access → Applications → add the same hostname so only
+#    allowed identities reach the app (initial test: a policy with your email).
+#
+# Build / env (Telegram vs Cloudflare)
+# -------------------------------------
+# - Telegram: TELEGRAM_API_ID / TELEGRAM_API_HASH are **build-args** (webpack). Load them with
+#   `--env-file` so Compose can substitute ${TELEGRAM_API_ID} during `docker compose build`.
+# - Cloudflare: TUNNEL_TOKEN is **runtime-only** for cloudflared. It is loaded from
+#   deploy/secrets/cloudflare.env via `env_file` (kept out of the web image).
+# - App URL / proxy flags: deploy/secrets/app.env (BASE_URL, etc.).
+#
+# Copy deploy/secrets/*.example → deploy/secrets/*.env (see deploy/secrets/README.md).
+#
+# Run from repository root:
+#   docker compose -f deploy/docker-compose.cloudflare.yml \
+#     --env-file deploy/secrets/telegram.env \
+#     --env-file deploy/secrets/app.env \
+#     up --build
+#
+# Single-file option: still use deploy/.env.cloudflare with both TG + CF vars and pass
+#   --env-file deploy/.env.cloudflare twice if you also mount it for cloudflared (see README).
+#
+# Notes
+# -----
+# - WebSockets pass through cloudflared; long idle connections may hit Cloudflare/plan limits.
+# - Origin can stay HTTP on port 80 inside the stack; Cloudflare terminates TLS at the edge.
+# - Disable Rocket Loader / aggressive HTML minify for this hostname if the UI breaks.
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        TELEGRAM_API_ID: ${TELEGRAM_API_ID}
+        TELEGRAM_API_HASH: ${TELEGRAM_API_HASH}
+        BASE_URL: ${BASE_URL}
+        APP_ENV: ${APP_ENV:-production}
+        TELEGRAM_WS_PROXY_USE_PAGE_ORIGIN: ${TELEGRAM_WS_PROXY_USE_PAGE_ORIGIN:-1}
+        TELEGRAM_WS_PROXY_PATH_PREFIX: ${TELEGRAM_WS_PROXY_PATH_PREFIX:-/tg}
+        TELEGRAM_WS_PROXY_USE_DC_PATH: ${TELEGRAM_WS_PROXY_USE_DC_PATH:-1}
+        TELEGRAM_WS_PROXY_HOST: ${TELEGRAM_WS_PROXY_HOST:-}
+        TELEGRAM_WS_PROXY_PORT: ${TELEGRAM_WS_PROXY_PORT:-}
+        TELEGRAM_WS_PROXY_TLS: ${TELEGRAM_WS_PROXY_TLS:-}
+    image: telegram-tt:cloudflare
+    restart: unless-stopped
+    expose:
+      - '80'
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      - ./secrets/cloudflare.env
+    depends_on:
+      - web

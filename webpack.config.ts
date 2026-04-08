@@ -18,6 +18,7 @@ import {
 } from 'webpack';
 
 import { PRODUCTION_URL } from './src/config.ts';
+import { buildTelegramWsProxyCspConnect } from './src/util/telegramWsProxyEnv.ts';
 import { version as appVersion } from './package.json' with { type: 'json' };
 
 const {
@@ -38,9 +39,11 @@ const {
   APP_TITLE = DEFAULT_APP_TITLE,
 } = process.env;
 
+const telegramWsCspConnect = buildTelegramWsProxyCspConnect();
+
 const CSP = `
   default-src 'self';
-  connect-src 'self' wss://*.web.telegram.org blob: http: https: ${APP_ENV === 'development' ? 'wss: ipc:' : ''};
+  connect-src 'self' wss://*.web.telegram.org blob: http: https: ${telegramWsCspConnect} ${APP_ENV === 'development' ? 'wss: ipc:' : ''};
   script-src 'self' 'wasm-unsafe-eval' https://t.me/_websync_ https://telegram.me/_websync_;
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob: https://ss3.4sqi.net/img/categories_v2/;
@@ -230,6 +233,12 @@ export default function createConfig(
         // eslint-disable-next-line no-null/no-null
         TEST_SESSION: null,
         BASE_URL,
+        TELEGRAM_WS_PROXY_HOST: undefined,
+        TELEGRAM_WS_PROXY_PORT: undefined,
+        TELEGRAM_WS_PROXY_PATH_PREFIX: undefined,
+        TELEGRAM_WS_PROXY_USE_DC_PATH: undefined,
+        TELEGRAM_WS_PROXY_TLS: undefined,
+        TELEGRAM_WS_PROXY_USE_PAGE_ORIGIN: undefined,
       }),
       // Updates each dev re-build to provide current git branch or commit hash
       new DefinePlugin({

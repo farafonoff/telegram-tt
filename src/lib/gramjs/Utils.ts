@@ -1,5 +1,11 @@
 import type { Entity } from './types';
 
+import {
+  getTelegramWsProxyHost,
+  telegramWsProxyPortNumber,
+  telegramWsProxyUsesTls,
+  useTelegramWsProxyPageOrigin,
+} from '../../util/telegramWsProxyEnv';
 import { Api } from './tl';
 
 // eslint-disable-next-line @stylistic/max-len
@@ -176,44 +182,119 @@ export function getDisplayName(entity: Entity) {
   return '';
 }
 
+export type TelegramDcEndpoint = {
+  id: number;
+  ipAddress: string;
+  port: number;
+  /**
+   * When using TELEGRAM_WS_PROXY_HOST, path before /apiws and /apiw1 so nginx can route
+   * (see TELEGRAM_WS_PROXY_USE_DC_PATH): …/dc/<1-5>/apiw* or …/dc/<1-5>-1/apiw* for zwsN vs zwsN-1.
+   */
+  wsPathBase?: string;
+  /** When using TELEGRAM_WS_PROXY_HOST: wss/https vs ws/http (see TELEGRAM_WS_PROXY_TLS). */
+  proxyTls?: boolean;
+};
+
+function dcHostname(dcId: number, downloadDC: boolean) {
+  return `zws${dcId}${downloadDC ? '-1' : ''}.web.telegram.org`;
+}
+
+function normalizeTelegramWsProxyPathPrefix(): string {
+  const raw = process.env.TELEGRAM_WS_PROXY_PATH_PREFIX?.trim();
+  if (!raw) return '';
+  const trimmed = raw.replace(/\/+$/, '');
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+function joinWsProxyPath(left: string, right: string): string {
+  const a = left.replace(/\/+$/, '');
+  const b = right.replace(/^\/+/, '');
+  if (!a) return `/${b}`;
+  return `${a}/${b}`;
+}
+
+function buildWsProxyPathBase(dcId: number, downloadDC: boolean): string | undefined {
+  const prefix = normalizeTelegramWsProxyPathPrefix();
+  const useDcPath = process.env.TELEGRAM_WS_PROXY_USE_DC_PATH === '1';
+  if (useDcPath) {
+    const dcSegment = downloadDC ? `${dcId}-1` : String(dcId);
+    return joinWsProxyPath(prefix, `dc/${dcSegment}`);
+  }
+  return prefix ? prefix : undefined;
+}
+
+function readGramJsWorkerPageOrigin(): { host: string; port: number; tls: boolean } | undefined {
+  if (typeof globalThis === 'undefined' || !('location' in globalThis)) {
+    return undefined;
+  }
+  try {
+    const loc = (globalThis as unknown as { location?: Location }).location;
+    if (!loc?.href) {
+      return undefined;
+    }
+    const url = new URL(loc.href);
+    if (url.protocol === 'blob:' || !url.hostname) {
+      return undefined;
+    }
+    const port = url.port
+      ? Number(url.port)
+      : (url.protocol === 'https:' ? 443 : 80);
+    const tls = url.protocol === 'https:';
+    return { host: url.hostname, port, tls };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Returns the appropriate DC based on the id
  * @param dcId the id of the DC.
  * @param downloadDC whether to use -1 DCs or not
  * (These only support downloading/uploading and not creating a new AUTH key)
- * @return {{port: number, ipAddress: string, id: number}}
  */
-export function getDC(dcId: number, downloadDC = false) {
-  // TODO Move to external config
+export function getDC(dcId: number, downloadDC = false): TelegramDcEndpoint {
+  const ipAddressDirect = dcHostname(dcId, downloadDC);
+  const proxyHost = getTelegramWsProxyHost();
+  const pageOriginProxy = useTelegramWsProxyPageOrigin();
+  const wsPathBase = buildWsProxyPathBase(dcId, downloadDC);
+
+  if (pageOriginProxy) {
+    const page = readGramJsWorkerPageOrigin();
+    if (page) {
+      return {
+        id: dcId,
+        ipAddress: page.host,
+        port: page.port,
+        wsPathBase,
+        proxyTls: page.tls,
+      };
+    }
+    if (!proxyHost) {
+      throw new Error(
+        'TELEGRAM_WS_PROXY_USE_PAGE_ORIGIN: worker URL is opaque (e.g. blob:); set TELEGRAM_WS_PROXY_HOST',
+      );
+    }
+  }
+
+  if (proxyHost) {
+    return {
+      id: dcId,
+      ipAddress: proxyHost,
+      port: telegramWsProxyPortNumber(),
+      wsPathBase,
+      proxyTls: telegramWsProxyUsesTls(),
+    };
+  }
+
   switch (dcId) {
     case 1:
-      return {
-        id: 1,
-        ipAddress: `zws1${downloadDC ? '-1' : ''}.web.telegram.org`,
-        port: 443,
-      };
     case 2:
-      return {
-        id: 2,
-        ipAddress: `zws2${downloadDC ? '-1' : ''}.web.telegram.org`,
-        port: 443,
-      };
     case 3:
-      return {
-        id: 3,
-        ipAddress: `zws3${downloadDC ? '-1' : ''}.web.telegram.org`,
-        port: 443,
-      };
     case 4:
-      return {
-        id: 4,
-        ipAddress: `zws4${downloadDC ? '-1' : ''}.web.telegram.org`,
-        port: 443,
-      };
     case 5:
       return {
-        id: 5,
-        ipAddress: `zws5${downloadDC ? '-1' : ''}.web.telegram.org`,
+        id: dcId,
+        ipAddress: ipAddressDirect,
         port: 443,
       };
     default:

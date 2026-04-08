@@ -2,6 +2,8 @@ dist/build-stats.json
 node_modules
 .cache
 .env
+deploy/.env.cloudflare
+deploy/secrets/*.env
 src/lib/gramjs/build/
 build-contest/
 tests/

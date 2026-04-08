@@ -309,12 +309,15 @@ class TelegramClient {
       });
     }
 
+    const { wsPathBase: mainWsPathBase, proxyTls: mainProxyTls } = getDC(this.session.dcId, false);
     const connection = new this._connection({
       ip: this.session.serverAddress,
       port: this.session.port,
       dcId: this.session.dcId,
       loggers: this._log,
       isTestServer: this.session.isTestServer,
+      wsPathBase: mainWsPathBase,
+      wireUseTls: mainProxyTls,
     });
     const fallbackConnection = new this._fallbackConnection({
       ip: this.session.serverAddress,
@@ -322,6 +325,8 @@ class TelegramClient {
       dcId: this.session.dcId,
       loggers: this._log,
       isTestServer: this.session.isTestServer,
+      wsPathBase: mainWsPathBase,
+      wireUseTls: mainProxyTls,
     });
 
     const newConnection = await this._sender.connect(connection, false, fallbackConnection);
@@ -359,7 +364,10 @@ class TelegramClient {
       const DC = getDC(this.defaultDcId);
       // TODO Fill IP addresses for when `this._useIPV6` is used
       this.session.setDC(
-        this.defaultDcId, DC.ipAddress, this._args.useWSS ? 443 : 80, this._args.isTestServerRequested,
+        this.defaultDcId,
+        DC.ipAddress,
+        this._args.useWSS ? DC.port : 80,
+        this._args.isTestServerRequested,
       );
     }
   }
@@ -604,6 +612,8 @@ class TelegramClient {
           isTestServer: this.session.isTestServer,
           // Premium DCs are not stable for obtaining auth keys, so need to we first connect to regular ones
           isPremium: hasAuthKey ? isPremium : false,
+          wsPathBase: dc.wsPathBase,
+          wireUseTls: dc.proxyTls,
         }), false, new this._fallbackConnection({
           ip: dc.ipAddress,
           port: dc.port,
@@ -611,6 +621,8 @@ class TelegramClient {
           loggers: this._log,
           isTestServer: this.session.isTestServer,
           isPremium: hasAuthKey ? isPremium : false,
+          wsPathBase: dc.wsPathBase,
+          wireUseTls: dc.proxyTls,
         }));
 
         if (this.session.dcId !== dcId && !sender._authenticated) {

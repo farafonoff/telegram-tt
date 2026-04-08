@@ -76,21 +76,40 @@ export default class PromisedWebSockets {
     return toReturn;
   }
 
-  getWebSocketLink(ip: string, port: number, isTestServer?: boolean, isPremium?: boolean) {
-    if (port === 443) {
-      return `wss://${ip}:${port}/apiws${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
-    } else {
-      return `ws://${ip}:${port}/apiws${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
+  getWebSocketLink(
+    ip: string,
+    port: number,
+    isTestServer?: boolean,
+    isPremium?: boolean,
+    wsPathBase?: string,
+    /** When set, forces wss/ws; when omitted, wss only if port === 443 (direct Telegram). */
+    wireUseTls?: boolean,
+  ) {
+    const base = (wsPathBase || '').replace(/\/+$/, '');
+    const suffix = `apiws${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
+    const path = base ? `${base}/${suffix}` : `/${suffix}`;
+    const pathNormalized = path.startsWith('/') ? path : `/${path}`;
+    const useTls = wireUseTls !== undefined ? wireUseTls : (port === 443);
+    if (useTls) {
+      return `wss://${ip}:${port}${pathNormalized}`;
     }
+    return `ws://${ip}:${port}${pathNormalized}`;
   }
 
-  connect(port: number, ip: string, isTestServer = false, isPremium = false) {
+  connect(
+    port: number,
+    ip: string,
+    isTestServer = false,
+    isPremium = false,
+    wsPathBase?: string,
+    wireUseTls?: boolean,
+  ) {
     this.stream = Buffer.alloc(0);
     this.canRead = new Promise((resolve) => {
       this.resolveRead = resolve;
     });
     this.closed = false;
-    this.website = this.getWebSocketLink(ip, port, isTestServer, isPremium);
+    this.website = this.getWebSocketLink(ip, port, isTestServer, isPremium, wsPathBase, wireUseTls);
     this.client = new WebSocket(this.website, 'binary');
     return new Promise((resolve, reject) => {
       if (!this.client) return;

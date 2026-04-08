@@ -12,6 +12,9 @@ interface ConnectionInterfaceParams {
   loggers: Logger;
   isPremium?: boolean;
   isTestServer?: boolean;
+  wsPathBase?: string;
+  /** From TelegramDcEndpoint.proxyTls when using WS proxy; omit for direct zws*. */
+  wireUseTls?: boolean;
 }
 
 /**
@@ -58,8 +61,12 @@ export class Connection {
 
   public _isTestServer?: boolean;
 
+  _wsPathBase?: string;
+
+  _wireUseTls?: boolean;
+
   constructor({
-    ip, port, dcId, loggers, isPremium, isTestServer,
+    ip, port, dcId, loggers, isPremium, isTestServer, wsPathBase, wireUseTls,
   }: ConnectionInterfaceParams) {
     this._ip = ip;
     this._port = port;
@@ -67,6 +74,8 @@ export class Connection {
     this._log = loggers;
     this._isTestServer = isTestServer;
 
+    this._wsPathBase = wsPathBase;
+    this._wireUseTls = wireUseTls;
     this._isPremium = isPremium;
     this._connected = false;
     this._sendTask = undefined;
@@ -92,7 +101,14 @@ export class Connection {
   async _connect() {
     this._log.debug('Connecting');
     this._codec = new this.PacketCodecClass!(this);
-    await this.socket.connect(this._port, this._ip, this._isTestServer, this._isPremium);
+    await this.socket.connect(
+      this._port,
+      this._ip,
+      this._isTestServer,
+      this._isPremium,
+      this._wsPathBase,
+      this._wireUseTls,
+    );
     this._log.debug('Finished connecting');
 
     await this._initConn();
@@ -238,7 +254,14 @@ export class HttpConnection extends Connection {
     super(params);
     this.shouldLongPoll = true;
     this.socket = new HttpStream(this.disconnectCallback.bind(this));
-    this.href = HttpStream.getURL(this._ip, this._port, this._isTestServer, this._isPremium);
+    this.href = HttpStream.getURL(
+      this._ip,
+      this._port,
+      this._isTestServer,
+      this._isPremium,
+      this._wsPathBase,
+      this._wireUseTls,
+    );
   }
 
   send(data: Buffer<ArrayBuffer>) {
@@ -251,7 +274,14 @@ export class HttpConnection extends Connection {
 
   async _connect() {
     this._log.debug('Connecting');
-    await this.socket.connect(this._port, this._ip, this._isTestServer, this._isPremium);
+    await this.socket.connect(
+      this._port,
+      this._ip,
+      this._isTestServer,
+      this._isPremium,
+      this._wsPathBase,
+      this._wireUseTls,
+    );
     this._log.debug('Finished connecting');
   }
 

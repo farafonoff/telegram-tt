@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+.cache
+coverage
+.github
+.idea
+.vscode
+*.log
+playwright-report
+test-results

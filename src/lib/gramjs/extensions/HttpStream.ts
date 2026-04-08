@@ -54,21 +54,39 @@ export default class HttpStream {
     return data;
   }
 
-  static getURL(ip: string, port: number, isTestServer?: boolean, isPremium?: boolean) {
-    if (port === 443) {
-      return `https://${ip}:${port}/apiw1${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
-    } else {
-      return `http://${ip}:${port}/apiw1${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
+  static getURL(
+    ip: string,
+    port: number,
+    isTestServer?: boolean,
+    isPremium?: boolean,
+    wsPathBase?: string,
+    wireUseTls?: boolean,
+  ) {
+    const base = (wsPathBase || '').replace(/\/+$/, '');
+    const suffix = `apiw1${isTestServer ? '_test' : ''}${isPremium ? '_premium' : ''}`;
+    const path = base ? `${base}/${suffix}` : `/${suffix}`;
+    const pathNormalized = path.startsWith('/') ? path : `/${path}`;
+    const useTls = wireUseTls !== undefined ? wireUseTls : (port === 443);
+    if (useTls) {
+      return `https://${ip}:${port}${pathNormalized}`;
     }
+    return `http://${ip}:${port}${pathNormalized}`;
   }
 
-  async connect(port: number, ip: string, isTestServer = false, isPremium = false) {
+  async connect(
+    port: number,
+    ip: string,
+    isTestServer = false,
+    isPremium = false,
+    wsPathBase?: string,
+    wireUseTls?: boolean,
+  ) {
     this.stream = [];
     this.canRead = new Promise((resolve, reject) => {
       this.resolveRead = resolve;
       this.rejectRead = reject;
     });
-    this.url = HttpStream.getURL(ip, port, isTestServer, isPremium);
+    this.url = HttpStream.getURL(ip, port, isTestServer, isPremium, wsPathBase, wireUseTls);
 
     await fetch(this.url, {
       method: 'POST',
